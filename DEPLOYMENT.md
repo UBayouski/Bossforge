@@ -77,4 +77,10 @@ Tabs in the same browser share the Twitch connection, while game state is local 
 
 Render Free services can sleep after 15 idle minutes and take approximately a minute to wake. Service restarts clear Twitch connections. A free deployment is useful for an initial check, but judge-facing availability is better on an always-on instance.
 
+## Twitch reliability backlog
+
+- [ ] Add a deadline for establishing the Twitch connection. Show which step failed and let the broadcaster retry if authorization, the chat subscription, or the browser event stream stalls.
+- [ ] Preserve Twitch authorization across deploys and restarts. Adopt an OAuth flow that provides refresh tokens, store credentials securely outside the Node process, and restore chat connections for active sessions after a restart.
+- [ ] Support multiple web instances. Move session metadata to shared storage, assign one worker to each Twitch chat connection, and publish chat and status events so any web instance can relay them to the browser. Verify that authorization and the browser event stream work when they reach different instances.
+
 References: [Render web services](https://render.com/docs/web-services), [Blueprint configuration](https://render.com/docs/blueprint-spec), [default environment variables](https://render.com/docs/environment-variables), and [Free service limits](https://render.com/docs/free).

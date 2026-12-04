@@ -391,11 +391,33 @@ li.empty {
 
 footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px 16px;
   padding: 26px 0;
   color: #717c65;
   font-size: 9px;
   letter-spacing: 1.3px;
+}
+
+.support-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #455138;
+  border-radius: 6px;
+  background: #20251e;
+  color: var(--lime);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-decoration: none;
+}
+
+.support-link:hover {
+  background: #323d2a;
 }
 
 #announcement {
