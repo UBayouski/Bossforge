@@ -420,6 +420,60 @@ footer {
   background: #323d2a;
 }
 
+.support-link[hidden] {
+  display: none;
+}
+
+/* Coral is used for nothing else in the header, so the ask reads as its own thing. */
+.support-header {
+  gap: 6px;
+  border-color: #7a5442;
+  background: #2a201a;
+  color: #ffae83;
+  white-space: nowrap;
+}
+
+.support-header:hover {
+  background: #3a2a21;
+}
+
+.arena {
+  position: relative;
+}
+
+#round-support {
+  position: absolute;
+  left: 50%;
+  top: 82%;
+  transform: translate(-50%, -50%);
+  gap: 6px;
+  padding: 8px 16px;
+  border-color: #7a5442;
+  background: #2a201a;
+  color: #ffae83;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+#round-support:hover {
+  background: #3a2a21;
+}
+
+.touch-note {
+  display: none;
+}
+
+/* Touch-only devices cannot move or shoot; say so instead of listing keys. */
+@media (hover: none) and (pointer: coarse) {
+  .keys-hint {
+    display: none;
+  }
+
+  .touch-note {
+    display: inline;
+  }
+}
+
 #announcement {
   position: absolute;
   bottom: 60px;

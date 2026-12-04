@@ -23,6 +23,14 @@
         <i id="dot"></i>
         <span id="status">Local playground</span>
         <button id="connect" class="quiet">Connect Twitch ↗</button>
+        <a
+          class="support-link support-header"
+          href="https://ko-fi.com/supportbossforge"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Support Bossforge on Ko-fi (opens in a new tab)"
+          ><span aria-hidden="true">♥</span> Support</a
+        >
       </div>
     </header>
     <main>
@@ -49,11 +57,22 @@
               tabindex="0"
               aria-label="Boss arena. WASD or arrow keys move, mouse aims, left-click or Space shoots, Shift dashes."
             ></canvas>
+            <a
+              id="round-support"
+              class="support-link"
+              href="https://ko-fi.com/supportbossforge"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Support Bossforge on Ko-fi (opens in a new tab)"
+              hidden
+              ><span aria-hidden="true">♥</span> Enjoyed the round? Support Bossforge on Ko-fi ↗</a
+            >
           </div>
           <div class="stage-bottom">
-            <span
+            <span class="keys-hint"
               ><b>WASD</b> move <b>MOUSE</b> aim <b>CLICK / SPACE</b> shoot <b>SHIFT</b> dash</span
             >
+            <span class="touch-note">Fighting the boss needs a keyboard and mouse.</span>
             <button id="fullscreen" class="quiet">⛶ Fullscreen</button>
           </div>
           <div id="announcement" role="status"></div>
@@ -125,7 +144,8 @@
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Support Bossforge on Ko-fi (opens in a new tab)"
-        >Support Bossforge</a>
+          >Support on Ko-fi ↗</a
+        >
         <span>PROTOTYPE 01 / CODEX × TWITCH</span>
       </footer>
     </main>

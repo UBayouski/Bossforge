@@ -6,6 +6,8 @@ import { TwitchSession } from './twitch-session.mjs';
 
 const cookieName = 'boss_session';
 const sessionLifetime = 6 * 60 * 60 * 1000;
+// A visitor who has left and never connected Twitch has nothing worth keeping.
+const idleSessionLifetime = 2 * 60 * 1000;
 
 export function createApp({
   port = Number(process.env.PORT || 3000),
@@ -15,6 +17,7 @@ export function createApp({
   fetchImpl = fetch,
   WebSocketImpl = WebSocket,
   maxSessions = 500,
+  idleLifetime = idleSessionLifetime,
 } = {}) {
   let origin = publicUrl ? new URL(publicUrl).origin : `http://localhost:${port}`;
   if (publicUrl) {
@@ -27,7 +30,9 @@ export function createApp({
   const sessions = new Map();
   function prune() {
     for (const [id, session] of sessions) {
-      if (Date.now() - session.lastSeen > sessionLifetime) {
+      // Open tabs refresh lastSeen, so only abandoned sessions reach either limit.
+      const idle = !session.clients.size && !session.token;
+      if (Date.now() - session.lastSeen > (idle ? idleLifetime : sessionLifetime)) {
         session.close();
         sessions.delete(id);
       }

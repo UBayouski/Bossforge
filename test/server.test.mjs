@@ -280,3 +280,66 @@ test('revoked subscriptions remove credentials and stop reconnect timers', async
   assert.match(session.status.message, /revoked/);
   session.close();
 });
+test('abandoned sessions free their slot quickly while connected sessions are kept', async (t) => {
+  const dependencies = fixtures();
+  const app = testApp({ maxSessions: 1, idleLifetime: 1000, clientId: 'app-id', ...dependencies });
+  const origin = await app.listen();
+  t.after(() => app.close());
+  const send = (path, body = '{}', cookie = '') =>
+    fetch(origin + path, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: cookie },
+      body,
+    });
+  let response = await send('/api/disconnect');
+  assert.equal(response.status, 200);
+  await response.json();
+  // A visitor who left without connecting Twitch no longer blocks the next one.
+  [...app.sessions.values()][0].lastSeen = Date.now() - 2000;
+  response = await send('/api/connect', JSON.stringify({ token: 'owner-a-token' }));
+  assert.equal(response.status, 200);
+  await response.json();
+  assert.equal(app.sessions.size, 1);
+  // The connected session outlives the short idle limit even with no tab open.
+  [...app.sessions.values()][0].lastSeen = Date.now() - 2000;
+  response = await send('/api/disconnect');
+  assert.equal(response.status, 503);
+  await response.json();
+});
+test('chat keeps arriving from the old connection until a Twitch reconnect completes', async () => {
+  const dependencies = fixtures();
+  const session = new TwitchSession({ clientId: 'app-id', ...dependencies });
+  const commands = [];
+  session.broadcast = (type, data) => type === 'command' && commands.push(data.name);
+  await session.authorize('owner-a-token');
+  const [first] = dependencies.sockets;
+  const chat = (socket, id, name) =>
+    socket.emit(
+      'notification',
+      {
+        event: {
+          broadcaster_user_id: 'a',
+          message_id: id,
+          chatter_user_id: id,
+          chatter_user_name: name,
+          message: { text: '!armor' },
+        },
+      },
+      'channel.chat.message',
+    );
+  await first.emit('session_welcome', { session: { id: 'one' } });
+  await first.emit('session_reconnect', {
+    session: { reconnect_url: 'wss://eventsub.wss.twitch.tv/ws?next' },
+  });
+  const second = dependencies.sockets[1];
+  await chat(first, 'm1', 'during_handoff');
+  let closed = false;
+  first.close = () => (closed = true);
+  await second.emit('session_welcome', { session: { id: 'two' } });
+  assert.equal(closed, true);
+  await chat(first, 'm2', 'after_handoff');
+  await chat(second, 'm3', 'on_new_socket');
+  assert.deepEqual(commands, ['during_handoff', 'on_new_socket']);
+  assert.equal(session.status.connected, true);
+  session.close();
+});

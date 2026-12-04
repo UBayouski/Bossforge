@@ -100,6 +100,8 @@ export class TwitchSession {
     const previous = this.socket,
       ws = new this.WebSocketImpl(url);
     this.socket = ws;
+    // Twitch keeps delivering chat on the old connection until the new one is welcomed.
+    if (transferring) this.retiring = previous;
     let watchdog;
     const heartbeat = (seconds = 30) => {
       clearTimeout(watchdog);
@@ -107,13 +109,15 @@ export class TwitchSession {
       watchdog = this.later(() => ws.close(), (seconds + 5) * 1000);
     };
     ws.onmessage = async ({ data }) => {
-      if (run !== this.generation || this.socket !== ws) return;
+      if (run !== this.generation || (this.socket !== ws && this.retiring !== ws)) return;
       try {
         const { metadata, payload } = JSON.parse(data);
         heartbeat(payload.session?.keepalive_timeout_seconds || 30);
         if (metadata.message_type === 'session_welcome') {
-          if (transferring) previous?.close();
-          else
+          if (transferring) {
+            if (this.retiring === previous) this.retiring = null;
+            previous?.close();
+          } else
             await this.api('eventsub/subscriptions', {
               method: 'POST',
               body: JSON.stringify({
@@ -125,7 +129,7 @@ export class TwitchSession {
             });
           if (run === this.generation && this.socket === ws)
             this.setStatus(`Connected to ${this.user.login}`, true);
-        } else if (metadata.message_type === 'session_reconnect') {
+        } else if (metadata.message_type === 'session_reconnect' && this.socket === ws) {
           this.connect(payload.session.reconnect_url, true, run);
         } else if (metadata.message_type === 'revocation') {
           this.disconnect();
@@ -167,6 +171,7 @@ export class TwitchSession {
     ws.onclose = () => {
       clearTimeout(watchdog);
       this.timers.delete(watchdog);
+      if (this.retiring === ws) this.retiring = null;
       if (this.socket !== ws || run !== this.generation || !this.token) return;
       this.setStatus('Twitch disconnected · reconnecting…');
       this.later(() => this.connect(undefined, false, run), 5000);
@@ -181,7 +186,9 @@ export class TwitchSession {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.socket?.close();
+    this.retiring?.close();
     this.socket = null;
+    this.retiring = null;
     this.token = null;
     this.user = null;
     this.seen.clear();

@@ -142,6 +142,7 @@ $('#sound').onclick = async () => {
   }
 };
 
+const minWorkshopFont = 11;
 function fitWorkshop() {
   const panel = $('.layout > aside'),
     workshop = $('.workshop');
@@ -170,15 +171,32 @@ function fitWorkshop() {
   };
   // Measure the controls plus the reserved name rows together. Fewer rows
   // leave room for larger controls; more rows scale the whole workshop down.
-  let low = 0,
-    high = Math.min(36, panel.clientWidth * 0.042);
-  for (let step = 0; step < 12; step++) {
-    const size = (low + high) / 2;
-    workshop.style.setProperty('--workshop-font', `${size}px`);
-    if (requiredHeight() <= available) low = size;
-    else high = size;
+  const fit = () => {
+    let low = 0,
+      high = Math.min(36, panel.clientWidth * 0.042);
+    for (let step = 0; step < 12; step++) {
+      const size = (low + high) / 2;
+      workshop.style.setProperty('--workshop-font', `${size}px`);
+      if (requiredHeight() <= available) low = size;
+      else high = size;
+    }
+    return low;
+  };
+  // Below a readable size, give up name rows first; after that the panel scrolls.
+  const feedList = $('#feed');
+  feedList.style.removeProperty('--contribution-rows');
+  // Measure without a scrollbar: its width would rewrap text and distort the fit.
+  workshop.classList.remove('scrolls');
+  let size = fit();
+  if (size < minWorkshopFont) {
+    feedList.style.setProperty('--contribution-rows', '3');
+    size = fit();
+    if (size < minWorkshopFont) {
+      size = minWorkshopFont;
+      workshop.classList.add('scrolls');
+    }
   }
-  workshop.style.setProperty('--workshop-font', `${low}px`);
+  workshop.style.setProperty('--workshop-font', `${size}px`);
 }
 function fitViewport() {
   if (document.fullscreenElement) return;
@@ -287,7 +305,12 @@ function clearBuild() {
   $('#viewers').textContent = '0 builders';
   $('#feed').replaceChildren();
 }
+function nextRound() {
+  // The verdict keeps the number of the round it belongs to.
+  if (phase === 'result') round++;
+}
 function start() {
+  nextRound();
   clearBuild();
   resetActors();
   phase = 'build';
@@ -382,8 +405,29 @@ function finish(won) {
   if (won) burst(boss.x, boss.y, '#d3ff69', 90);
   playSound(won ? 'win' : 'lose');
   $('#start').innerHTML = 'Build another monster <span>↗</span>';
-  round++;
+  // The result is drawn on the canvas only; repeat it for screen readers without
+  // showing a second copy on screen.
+  clearTimeout(toastTimer);
+  $('#announcement').style.opacity = 0;
+  $('#announcement').textContent =
+    `${result} ${won ? 'The streamer survived.' : 'The audience wins.'}`;
   updateHUD();
+}
+function resultCredit() {
+  if (!builders.size) return {};
+  const max = Math.max(...Object.values(parts));
+  const leaders = Object.keys(parts).filter((type) => parts[type] === max);
+  // A tie has no single signature part, so no single builder is singled out.
+  if (leaders.length > 1)
+    return {
+      ingredient: `A TIE: ${leaders.map((type) => type.toUpperCase()).join(' + ')} × ${max} EACH`,
+      shoutout: `Shoutout to all ${builders.size} builders in the workshop.`,
+    };
+  const contributor = feed.find((v) => v.command === leaders[0]);
+  return {
+    ingredient: `SIGNATURE INGREDIENT: ${leaders[0].toUpperCase()} × ${max}`,
+    shoutout: contributor && `Shoutout to ${contributor.name} and the rest of the workshop.`,
+  };
 }
 function burst(x, y, color, count) {
   for (let i = 0; i < count; i++) {
@@ -588,6 +632,7 @@ function updateHUD() {
     ? `${Math.max(0, Math.ceil(remaining))} SEC`
     : `ROUND ${String(round).padStart(2, '0')}`;
   $('#skip').disabled = phase !== 'build';
+  $('#round-support').hidden = phase !== 'result';
 }
 function text(value, x, y, size = 16, color = '#edf1e8', align = 'center', weight = 600) {
   ctx.fillStyle = color;
@@ -947,25 +992,11 @@ function draw() {
     );
     text(result, W / 2, 258, 48, '#edf1e8', 'center', 800);
     text(`${builders.size} builders. One questionable creation.`, W / 2, 305, 17, '#aebda0');
-    const top = Object.keys(parts).sort((a, b) => parts[b] - parts[a])[0];
-    const look = identity();
+    const look = identity(),
+      credit = resultCredit();
     text(look.name, W / 2, 342, 22, look.color);
-    text(
-      builders.size ? `SIGNATURE INGREDIENT: ${top.toUpperCase()} × ${parts[top]}` : look.trait,
-      W / 2,
-      372,
-      12,
-      look.color,
-    );
-    const contributor = feed.find((v) => v.command === top);
-    if (contributor)
-      text(
-        `Shoutout to ${contributor.name} and the rest of the workshop.`,
-        W / 2,
-        396,
-        13,
-        '#aebda0',
-      );
+    text(credit.ingredient ?? look.trait, W / 2, 372, 12, look.color);
+    if (credit.shoutout) text(credit.shoutout, W / 2, 396, 13, '#aebda0');
     text('Build another monster to settle the score. ↗', W / 2, 477, 14, '#d3ff69');
   }
   if (paused) {
@@ -1017,14 +1048,22 @@ canvas.addEventListener('pointercancel', () => {
 window.addEventListener('pointerup', () => {
   aim.firing = false;
 });
-window.addEventListener('keydown', (e) => {
-  if (e.target.matches('input,button') || $('#setup').open) return;
-  const key = e.key.toLowerCase();
+// Physical key positions keep WASD working on non-Latin keyboard layouts.
+const keyCodes = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', Space: ' ' };
+const gameKey = (e) => keyCodes[e.code] ?? (e.key || '').toLowerCase();
+function keyDown(e) {
+  if ($('#setup').open) return;
+  const key = gameKey(e);
+  // A focused control keeps Space and Enter. During a fight every other key still
+  // reaches the game, so clicking a control cannot strand the player.
+  if (e.target.matches?.('input,button') && (phase !== 'fight' || key === ' ' || key === 'enter'))
+    return;
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key))
     e.preventDefault();
   keys.add(key);
-});
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+}
+window.addEventListener('keydown', keyDown);
+window.addEventListener('keyup', (e) => keys.delete(gameKey(e)));
 window.addEventListener('blur', () => {
   keys.clear();
   aim.firing = false;
@@ -1044,6 +1083,7 @@ $('#pause').onclick = () => {
   updateHUD();
 };
 $('#reset').onclick = () => {
+  nextRound();
   phase = 'lobby';
   paused = false;
   clearBuild();
@@ -1054,8 +1094,11 @@ $('#reset').onclick = () => {
 };
 for (const button of document.querySelectorAll('[data-part]'))
   button.onclick = () => fakeCommand(button.dataset.part);
-$('#fullscreen').onclick = () =>
-  document.fullscreenElement ? document.exitFullscreen() : $('.stage').requestFullscreen();
+$('#fullscreen').onclick = () => {
+  // Leave focus on the arena so Space shoots instead of toggling fullscreen again.
+  canvas.focus();
+  return document.fullscreenElement ? document.exitFullscreen() : $('.stage').requestFullscreen();
+};
 $('#stream-view').onclick = () => {
   const enabled = document.body.classList.toggle('stream-view');
   $('#stream-view').setAttribute('aria-pressed', String(enabled));
@@ -1064,21 +1107,50 @@ $('#stream-view').onclick = () => {
   canvas.focus();
 };
 $('#close-setup').onclick = () => $('#setup').close();
-let connected = false;
-const events = new EventSource('/api/events');
-events.addEventListener('command', (e) => addPart(JSON.parse(e.data)));
-events.addEventListener('status', (e) => {
-  const data = JSON.parse(e.data);
-  connected = data.connected;
-  $('#status').textContent = data.message;
-  $('#dot').style.background = connected ? '#d3ff69' : '#8c9685';
-  $('#connect').textContent = connected ? 'Disconnect' : 'Connect Twitch ↗';
-  if (connected) $('#simulation').checked = false;
-});
-events.onerror = () => {
-  $('#status').textContent = 'Server disconnected · retrying…';
-  $('#dot').style.background = '#ffae83';
-};
+let connected = false,
+  events;
+// Why the server refused the event stream; EventSource itself hides the response.
+async function refusalReason() {
+  const probe = new AbortController();
+  try {
+    const response = await fetch('/api/events', { signal: probe.signal });
+    if (response.ok) return 'Server disconnected.';
+    return (await response.json()).error || 'Live chat is unavailable.';
+  } catch {
+    return 'Server disconnected.';
+  } finally {
+    probe.abort();
+  }
+}
+// Resolves once the stream is open (or has failed), so the session cookie exists.
+function openEvents() {
+  return new Promise((settled) => {
+    events = new EventSource('/api/events');
+    const stream = events;
+    stream.onopen = settled;
+    stream.addEventListener('command', (e) => addPart(JSON.parse(e.data)));
+    stream.addEventListener('status', (e) => {
+      const data = JSON.parse(e.data);
+      connected = data.connected;
+      $('#status').textContent = data.message;
+      $('#dot').style.background = connected ? '#d3ff69' : '#8c9685';
+      $('#connect').textContent = connected ? 'Disconnect' : 'Connect Twitch ↗';
+      if (connected) $('#simulation').checked = false;
+    });
+    stream.onerror = async () => {
+      settled();
+      $('#dot').style.background = '#ffae83';
+      // The browser retries a dropped stream by itself, but never a refused one.
+      if (stream.readyState !== 2) {
+        $('#status').textContent = 'Server disconnected · retrying…';
+        return;
+      }
+      $('#status').textContent = `${await refusalReason()} Retrying every 15 seconds.`;
+      setTimeout(openEvents, 15000);
+    };
+  });
+}
+const eventsReady = openEvents();
 async function connectTwitch() {
   try {
     if (connected) {
@@ -1121,6 +1193,9 @@ async function authorize() {
     announce('Authorization state mismatch. Connect again.');
     return;
   }
+  // Connect on the session the event stream is using; racing the two requests after a
+  // server restart would create two sessions and connect Twitch to the unheard one.
+  await eventsReady;
   try {
     const res = await fetch('/api/connect', {
       method: 'POST',

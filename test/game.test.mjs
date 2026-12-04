@@ -334,3 +334,43 @@ test('regular viewport fitting leaves mobile, Stream view, and fullscreen behavi
   run('document.fullscreenElement = null; fitViewport()');
   assert.equal(run("classes.has('fit-viewport')"), true);
 });
+test('movement keys reach the fight from a focused control and follow physical key positions', () => {
+  const run = game();
+  run(`var button = { matches: () => true }, arena = { matches: () => false };
+    var press = (code, key, target) => keyDown({ code, key, target, preventDefault() {} });`);
+  run("start(); press('KeyD', 'd', button)");
+  assert.equal(run('keys.size'), 0);
+  run("fight(); beginCombat(); press('KeyD', 'в', button)");
+  assert.equal(run("keys.has('d')"), true);
+  // Space and Enter still belong to the focused control.
+  run("press('Space', ' ', button); press('Enter', 'Enter', button)");
+  assert.equal(run('keys.size'), 1);
+  run("press('Space', ' ', arena); press('ShiftLeft', 'Shift', arena)");
+  assert.equal(run("keys.has(' ') && keys.has('shift')"), true);
+  const x = run('player.x');
+  run('update(.03)');
+  assert.ok(run('player.x') > x);
+});
+test('the verdict keeps its round number, is announced, and offers the support link', () => {
+  const run = game();
+  assert.equal(run("$('#round-support').hidden"), true);
+  run('start(); fight(); beginCombat(); remaining=.01; update(.02)');
+  assert.equal(run('phase'), 'result');
+  assert.equal(run("$('#timer').textContent"), 'ROUND 01');
+  assert.match(run("$('#announcement').textContent"), /CHAT WINS.*audience wins/);
+  assert.equal(run("$('#round-support').hidden"), false);
+  run('start()');
+  assert.equal(run('round'), 2);
+  assert.equal(run("$('#round-support').hidden"), true);
+});
+test('a tie credits every leading part instead of the first one', () => {
+  const run = game();
+  run("start(); $('#simulation').checked = false; fakeCommand('legs'); fakeCommand('armor')");
+  assert.match(run('resultCredit().ingredient'), /TIE: ARMOR \+ LEGS × 1 EACH/);
+  assert.match(run('resultCredit().shoutout'), /all 2 builders/);
+  run("fakeCommand('legs')");
+  assert.match(run('resultCredit().ingredient'), /SIGNATURE INGREDIENT: LEGS × 2/);
+  assert.match(run('resultCredit().shoutout'), /Shoutout to \w+/);
+  run('start()');
+  assert.equal(run('resultCredit().ingredient'), undefined);
+});

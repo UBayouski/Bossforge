@@ -77,6 +77,21 @@ Tabs in the same browser share the Twitch connection, while game state is local 
 
 Render Free services can sleep after 15 idle minutes and take approximately a minute to wake. Service restarts clear Twitch connections. A free deployment is useful for an initial check, but judge-facing availability is better on an always-on instance.
 
+## Fly.io
+
+`fly.toml` and the `Dockerfile` deploy the same server as a container. The image listens on `0.0.0.0:8080`, which matches `internal_port` in `fly.toml`, so no port setting is needed on Fly.
+
+Set these as Fly secrets:
+
+| Secret | Value |
+| --- | --- |
+| `PUBLIC_URL` | The exact HTTPS origin visitors use, such as `https://bossforge.live`. The server answers every other host name with 421, apart from `/health`. |
+| `TWITCH_CLIENT_ID` | The Bossforge Twitch application's Client ID. |
+
+Register the same origin as the Twitch OAuth redirect, without a trailing slash.
+
+Run a single machine (`fly scale count 1`). Twitch connections live in the memory of one process, so a second machine would receive requests for sessions it does not have. `auto_stop_machines` stops the machine when nobody has the page open, which also ends any Twitch connection; the broadcaster reconnects on the next visit.
+
 ## Twitch reliability backlog
 
 - [ ] Add a deadline for establishing the Twitch connection. Show which step failed and let the broadcaster retry if authorization, the chat subscription, or the browser event stream stalls.

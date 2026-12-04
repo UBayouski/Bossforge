@@ -160,8 +160,11 @@ body.stream-view {
   align-self: stretch;
 }
 
+/* Support links stay off the broadcast: viewers could see them but not click them. */
 .stream-view .intro,
-.stream-view footer {
+.stream-view footer,
+.stream-view .support-header,
+.stream-view #round-support {
   display: none;
 }
 
@@ -483,6 +486,13 @@ Only the arena determines the height of a side-by-side grid row. */
   display: flex;
   flex-direction: column;
   padding: 1em;
+}
+
+/* Set only when the readable minimum font no longer fits the panel. */
+.layout > aside > .workshop.scrolls {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #899d6d #20291b;
 }
 
 .workshop > :not(#feed) {
