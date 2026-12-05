@@ -85,6 +85,11 @@ export function createApp({
     '/style.css': 'style.css',
     '/stream.css': 'stream.css',
     '/favicon.svg': 'favicon.svg',
+    '/favicon.ico': 'favicon.ico',
+    '/apple-touch-icon.png': 'apple-touch-icon.png',
+    '/og.jpg': 'og.jpg',
+    '/robots.txt': 'robots.txt',
+    '/sitemap.xml': 'sitemap.xml',
   };
   const server = http.createServer(async (request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -95,6 +100,15 @@ export function createApp({
       // Render health probes may use an internal Host header.
       if (path === '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
         json(response, 200, { ok: true });
+        return;
+      }
+      // The www form of the canonical host forwards to it, so old links keep working.
+      if (
+        request.headers.host === `www.${new URL(origin).host}` &&
+        (request.method === 'GET' || request.method === 'HEAD')
+      ) {
+        response.writeHead(301, { Location: origin + request.url, 'Cache-Control': 'no-store' });
+        response.end();
         return;
       }
       if (request.headers.host !== new URL(origin).host) {
@@ -124,7 +138,9 @@ export function createApp({
         json(response, 200, {});
         return;
       }
-      if (request.method !== 'GET') {
+      // Link-preview fetchers and checkers probe with HEAD; Node omits the body itself.
+      const head = request.method === 'HEAD';
+      if (request.method !== 'GET' && !head) {
         json(response, 405, { error: 'Method not allowed' });
         return;
       }
@@ -133,6 +149,10 @@ export function createApp({
         return;
       }
       if (path === '/api/events') {
+        if (head) {
+          json(response, 405, { error: 'Method not allowed' });
+          return;
+        }
         const session = getSession(request, response);
         if (!session) {
           json(response, 503, { error: 'The server is busy. Please try again later.' });
@@ -172,8 +192,19 @@ export function createApp({
         css: 'text/css',
         svg: 'image/svg+xml',
         html: 'text/html; charset=utf-8',
+        ico: 'image/x-icon',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        txt: 'text/plain; charset=utf-8',
+        xml: 'application/xml; charset=utf-8',
       }[file.split('.').pop()];
-      response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+      // Images rarely change and are fetched by every preview; the app itself stays fresh.
+      const cache = /\.(ico|png|jpg)$/.test(file) ? 'public, max-age=86400' : 'no-store';
+      response.writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': cache,
+        'Content-Length': contents.length,
+      });
       response.end(contents);
     } catch (error) {
       json(response, 400, { error: error.message });

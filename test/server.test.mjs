@@ -343,3 +343,56 @@ test('chat keeps arriving from the old connection until a Twitch reconnect compl
   assert.equal(session.status.connected, true);
   session.close();
 });
+test('sharing and search files are served, and HEAD answers like GET without a body', async (t) => {
+  const app = testApp();
+  const origin = await app.listen();
+  t.after(() => app.close());
+  for (const [path, type] of [
+    ['/og.jpg', 'image/jpeg'],
+    ['/favicon.ico', 'image/x-icon'],
+    ['/apple-touch-icon.png', 'image/png'],
+    ['/robots.txt', 'text/plain; charset=utf-8'],
+    ['/sitemap.xml', 'application/xml; charset=utf-8'],
+  ]) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.ok((await response.arrayBuffer()).byteLength > 0);
+  }
+  const page = await (await fetch(origin + '/')).text();
+  assert.match(page, /<link rel="canonical" href="https:\/\/bossforge\.live\/" \/>/);
+  assert.match(page, /property="og:image" content="https:\/\/bossforge\.live\/og\.jpg"/);
+  assert.match(page, /name="twitter:card" content="summary_large_image"/);
+  JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  let response = await fetch(origin + '/', { method: 'HEAD' });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal((await response.text()).length, 0);
+  response = await fetch(origin + '/api/events', { method: 'HEAD' });
+  assert.equal(response.status, 405);
+  assert.equal(app.sessions.size, 0);
+});
+test('the www host redirects to the canonical origin and other hosts are still refused', async (t) => {
+  const app = testApp();
+  const origin = await app.listen();
+  t.after(() => app.close());
+  const get = (host) =>
+    new Promise((resolve, reject) => {
+      const request = httpRequest(
+        origin + '/robots.txt?x=1',
+        { headers: { Host: host } },
+        (response) => {
+          response.resume();
+          resolve(response);
+        },
+      );
+      request.on('error', reject);
+      request.end();
+    });
+  const canonical = new URL(origin).host;
+  let response = await get(`www.${canonical}`);
+  assert.equal(response.statusCode, 301);
+  assert.equal(response.headers.location, origin + '/robots.txt?x=1');
+  response = await get(`evil.${canonical}`);
+  assert.equal(response.statusCode, 421);
+});
