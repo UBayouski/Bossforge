@@ -982,6 +982,10 @@ function draw() {
   }
   ctx.globalAlpha = 1;
   if (phase === 'result') {
+    // Keep the support link inside the drawn arena when the canvas is letterboxed.
+    const bounds = arenaBounds(),
+      top = `${Math.round(bounds.top - canvas.getBoundingClientRect().top + bounds.height * 0.82)}px`;
+    if ($('#round-support').style.top !== top) $('#round-support').style.top = top;
     rect(0, 0, W, H, '#10170de8');
     text(
       boss.hp <= 0 ? 'THE STREAMER SURVIVED' : 'THE AUDIENCE SENDS ITS REGARDS',

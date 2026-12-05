@@ -384,8 +384,17 @@ aside > :not(#feed) {
 .stage:fullscreen {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Without an explicit full-width column, the centring inherited from style.css
+  shrinks the arena to the width of the controls bar. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
   width: 100vw;
   height: 100dvh;
+}
+
+/* The arena fills the screen here, so a focus ring only frames the letterboxing. */
+.stage:fullscreen canvas:focus-visible {
+  outline: none;
 }
 
 .stage:fullscreen .arena {
